@@ -1,1 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Pin Studio</title>
+  <script src="https://cloudflare.com"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif; background: #0b1120; color: #f8fafc; margin: 0; padding: 16px; line-height: 1.4; }
+    .container { max-width: 760px; margin: 0 auto; }
+    .header { margin-bottom: 16px; }
+    h1 { font-size: 26px; margin: 0 0 4px; color: #38bdf8; letter-spacing: -0.5px; }
+    p.sub { color: #94a3b8; font-size: 14px; margin: 0; }
+    .card { background: #1e293b; padding: 18px; border-radius: 14px; border: 1px solid #334155; margin-bottom: 18px; }
+    label { display: block; font-size: 13px; font-weight: 700; margin: 14px 0 6px; color: #e2e8f0; }
+    label:first-child { margin-top: 0; }
+    input, select, textarea { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 15px; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: #38bdf8; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    button { width: 100%; padding: 15px; border: none; border-radius: 10px; background: #38bdf8; color: #0f172a; font-weight: 800; font-size: 16px; cursor: pointer; margin-top: 18px; transition: opacity 0.2s; }
+    button:active { opacity: 0.85; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-green { background: #10b981; color: #064e3b; margin-top: 12px; }
+    #status { margin-top: 14px; font-size: 14px; font-weight: 600; color: #fbbf24; text-align: center; min-height: 20px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 14px; margin-top: 16px; }
+    .pin-item { background: #1e293b; padding: 10px; border-radius: 12px; border: 1px solid #334155; font-size: 12px; }
+    .pin-item img { width: 100%; border-radius: 8px; display: block; border: 1px solid #334155; }
+    .pin-title { font-weight: 700; margin: 8px 0 4px; color: #f8fafc; font-size: 13px; }
+    .pin-desc { color: #94a3b8; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>AI Pin Studio</h1>
+    <p class="sub">Describe any page, tool, or blog to generate bulk Pinterest pins + SEO copy.</p>
+  </div>
 
+  <div class="card">
+    <label>1. Google Gemini API Key (Saved automatically on this device)</label>
+    <input type="password" id="apiKey" placeholder="Paste your AIza... key here" />
+
+    <label>2. Pin Type / Content Style</label>
+    <select id="pinType">
+      <option value="Free Online Calculator / Interactive Tool">Free Online Calculator / Interactive Tool</option>
+      <option value="Exam Prep / Study Guide & Practice Questions">Exam Prep / Study Guide & Practice Questions</option>
+      <option value="How-To Blog Post / Step-by-Step Guide">How-To Blog Post / Step-by-Step Guide</option>
+      <option value="Actionable Checklist / Cheat Sheet">Actionable Checklist / Cheat Sheet</option>
+      <option value="Quick Tips / Mistakes to Avoid Listicle">Quick Tips / Mistakes to Avoid Listicle</option>
+      <option value="Printable Template / Resource">Printable Template / Resource</option>
+    </select>
+
+    <label>3. What is this page or tool about? (Be specific)</label>
+    <textarea id="topic" rows="3" placeholder="Example: A free online calculator that shows students what score they need on their final exam to pass the class."></textarea>
+
+    <label>4. Brand or Website Name (Shown at bottom of pin)</label>
+    <input type="text" id="brand" placeholder="Example: QuickToolStudio" />
+
+    <div class="row">
+      <div>
+        <label>5. Destination URL</label>
+        <input type="text" id="link" placeholder="https://yoursite.com" />
+      </div>
+      <div>
+        <label>6. Pinterest Board</label>
+        <input type="text" id="board" placeholder="Board Name" />
+      </div>
+    </div>
+
+    <label>7. Number of Pins to Generate</label>
+    <select id="count">
+      <option value="3">3 Pins (Fast Test)</option>
+      <option value="10">10 Pins</option>
+      <option value="25">25 Pins</option>
+      <option value="50">50 Pins (Daily Batch)</option>
+    </select>
+
+    <button id="genBtn" onclick="generatePins()">Generate Pins</button>
+    <button id="dlBtn" class="btn-green" style="display:none;" onclick="downloadAll()">Download ZIP (All Images + Pinterest CSV)</button>
+    <div id="status"></div>
+  </div>
+
+  <div class="grid" id="preview"></div>
+</div>
+
+<canvas id="canvas" width="1000" height="1500" style="display:none;"></canvas>
+
+<script>
+  const keyInput = document.getElementById('apiKey');
+  keyInput.value = localStorage.getItem('gemini_key') || '';
+  keyInput.addEventListener('input', () => localStorage.setItem('gemini_key', keyInput.value.trim()));
+
+  const THEMES = [
+    { bg: '#0F172A', card: '#1E293B', accent: '#38BDF8', text: '#F8FAFC', sub: '#CBD5E1', layout: 'bold' },
+    { bg: '#FFFBEB', card: '#FEF3C7', accent: '#D97706', text: '#451A03', sub: '#78350F', layout: 'editorial' },
+    { bg: '#064E3B', card: '#065F46', accent: '#34D399', text: '#ECFDF5', sub: '#A7F3D0', layout: 'split' },
+    { bg: '#FAF5FF', card: '#F3E8FF', accent: '#7E22CE', text: '#1E1B4B', sub: '#4C1D95', layout: 'card' },
+    { bg: '#18181B', card: '#27272A', accent: '#F43F5E', text: '#FAFAFA', sub: '#D4D4D8', layout: 'stripe' },
+    { bg: '#EFF6FF', card: '#DBEAFE', accent: '#2563EB', text: '#1E3A8A', sub: '#1D4ED8', layout: 'split' },
+    { bg: '#FFF1F2', card: '#FFE4E6', accent: '#E11D48', text: '#4C0519', sub: '#881337', layout: 'card' },
+    { bg: '#042F2E', card: '#115E59', accent: '#2DD4BF', text: '#F0FDFA', sub: '#99F6E4', layout: 'editorial' }
+  ];
+
+  let generatedItems = [];
+
+  function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+    const words = (text || '').split(' ');
+    let line = '';
+    let currentY = y;
+    for (let n = 0; n < words.length; n++) {
+      const testLine = line + words[n] + ' ';
+      if (ctx.measureText(testLine).width > maxWidth && n > 0) {
+        ctx.fillText(line.trim(), x, currentY);
+        line = words[n] + ' ';
+        currentY += lineHeight;
+      } else {
+        line = testLine;
+      }
+    }
+    ctx.fillText(line.trim(), x, currentY);
+    return currentY + lineHeight;
+  }
+
+  function renderPinImage(item, index) {
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const t = THEMES[index % THEMES.length];
+
+    ctx.fillStyle = t.bg;
+    ctx.fillRect(0, 0, 1000, 1500);
+
+    if (t.layout === 'split') {
+      ctx.fillStyle = t.accent;
+      ctx.fillRect(0, 0, 1000, 420);
+      ctx.fillStyle = t.card;
+      ctx.fillRect(60, 340, 880, 1020);
+    } else if (t.layout === 'card') {
+      ctx.fillStyle = t.card;
+      ctx.fillRect(65, 65, 870, 1370);
+      ctx.strokeStyle = t.accent;
+      ctx.lineWidth = 12;
+      ctx.strokeRect(65, 65, 870, 1370);
+    } else if (t.layout === 'stripe') {
+      ctx.fillStyle = t.accent;
+      ctx.fillRect(0, 0, 48, 1500);
+      ctx.fillStyle = t.card;
+      ctx.fillRect(90, 90, 840, 1320);
+    } else if (t.layout === 'editorial') {
+      ctx.strokeStyle = t.accent;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(50, 50, 900, 1400);
+      ctx.fillStyle = t.card;
+      ctx.fillRect(85, 85, 830, 1330);
+    } else {
+      ctx.fillStyle = t.accent;
+      ctx.fillRect(0, 0, 1000, 40);
+      ctx.fillRect(0, 1460, 1000, 40);
+    }
+
+    // Badge
+    const badgeText = (item.badge || 'FEATURED').toUpperCase().slice(0, 22);
+    ctx.font = '800 28px system-ui, sans-serif';
+    const badgeWidth = Math.min(760, ctx.measureText(badgeText).width + 64);
+    ctx.fillStyle = t.layout === 'split' ? t.bg : t.accent;
+    ctx.fillRect(115, 135, badgeWidth, 68);
+    ctx.fillStyle = t.layout === 'split' ? t.accent : t.bg;
+    ctx.fillText(badgeText, 147, 179);
+
+    // Headline
+    ctx.fillStyle = t.text;
+    ctx.font = '900 80px system-ui, sans-serif';
+    let nextY = wrapText(ctx, item.headline, 115, 450, 770, 94);
+
+    // Divider bar
+    ctx.fillStyle = t.accent;
+    ctx.fillRect(115, nextY + 16, 180, 10);
+
+    // Subtext
+    ctx.fillStyle = t.sub;
+    ctx.font = '500 42px system-ui, sans-serif';
+    wrapText(ctx, item.subtext, 115, nextY + 95, 770, 58);
+
+    // Footer bar & brand
+    const brandName = document.getElementById('brand').value.trim();
+    if (brandName) {
+      ctx.fillStyle = t.accent;
+      ctx.fillRect(115, 1295, 770, 3);
+      ctx.fillStyle = t.text;
+      ctx.font = '700 34px system-ui, sans-serif';
+      ctx.fillText(brandName, 115, 1355);
+    }
+
+    return canvas.toDataURL('image/png');
+  }
+
+  async function generatePins() {
+    const apiKey = document.getElementById('apiKey').value.trim();
+    const pinType = document.getElementById('pinType').value;
+    const topic = document.getElementById('topic').value.trim();
+    const count = parseInt(document.getElementById('count').value, 10);
+    const status = document.getElementById('status');
+    const preview = document.getElementById('preview');
+
+    if (!apiKey) return alert('Please paste your Google Gemini API key in box #1 first.');
+    if (!topic) return alert('Please describe what your page or tool is about in box #3.');
+
+    document.getElementById('genBtn').disabled = true;
+    document.getElementById('dlBtn').style.display = 'none';
+    preview.innerHTML = '';
+    generatedItems = [];
+    status.textContent = `Creating ${count} unique pin concepts with Gemini...`;
+
+    const prompt = `Generate ${count} distinct, high-converting Pinterest pin concepts for a "${pinType}" about: "${topic}".
+Return ONLY a valid raw JSON array of ${count} objects, with NO markdown formatting or backticks. Each object must have:
