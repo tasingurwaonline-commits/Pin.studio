@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AI Pin Studio</title>
-  <script src="https://cloudflare.com"></script>
   <style>
     * { box-sizing: border-box; }
     body { font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif; background: #0b1120; color: #f8fafc; margin: 0; padding: 16px; line-height: 1.4; }
@@ -18,8 +17,7 @@
     input, select, textarea { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 15px; }
     input:focus, select:focus, textarea:focus { outline: none; border-color: #38bdf8; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    button { width: 100%; padding: 15px; border: none; border-radius: 10px; background: #38bdf8; color: #0f172a; font-weight: 800; font-size: 16px; cursor: pointer; margin-top: 18px; transition: opacity 0.2s; }
-    button:active { opacity: 0.85; }
+    button { width: 100%; padding: 15px; border: none; border-radius: 10px; background: #38bdf8; color: #0f172a; font-weight: 800; font-size: 16px; cursor: pointer; margin-top: 18px; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-green { background: #10b981; color: #064e3b; margin-top: 12px; }
     #status { margin-top: 14px; font-size: 14px; font-weight: 600; color: #fbbf24; text-align: center; min-height: 20px; }
@@ -27,7 +25,8 @@
     .pin-item { background: #1e293b; padding: 10px; border-radius: 12px; border: 1px solid #334155; font-size: 12px; }
     .pin-item img { width: 100%; border-radius: 8px; display: block; border: 1px solid #334155; }
     .pin-title { font-weight: 700; margin: 8px 0 4px; color: #f8fafc; font-size: 13px; }
-    .pin-desc { color: #94a3b8; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .pin-desc { color: #94a3b8; }
+    .dl-single { display: inline-block; margin-top: 8px; padding: 6px 10px; background: #38bdf8; color: #0f172a; border-radius: 6px; text-decoration: none; font-weight: 700; font-size: 12px; }
   </style>
 </head>
 <body>
@@ -39,7 +38,7 @@
 
   <div class="card">
     <label>1. Google Gemini API Key (Saved automatically on this device)</label>
-    <input type="password" id="apiKey" placeholder="Paste your AIza... key here" />
+    <input type="password" id="apiKey" placeholder="Paste your Gemini API key here" />
 
     <label>2. Pin Type / Content Style</label>
     <select id="pinType">
@@ -76,8 +75,8 @@
       <option value="50">50 Pins (Daily Batch)</option>
     </select>
 
-    <button id="genBtn" onclick="generatePins()">Generate Pins</button>
-    <button id="dlBtn" class="btn-green" style="display:none;" onclick="downloadAll()">Download ZIP (All Images + Pinterest CSV)</button>
+    <button id="genBtn" type="button" onclick="generatePins()">Generate Pins</button>
+    <button id="dlBtn" type="button" class="btn-green" style="display:none;" onclick="downloadAll()">Download ZIP (All Images + Pinterest CSV)</button>
     <div id="status"></div>
   </div>
 
@@ -87,6 +86,10 @@
 <canvas id="canvas" width="1000" height="1500" style="display:none;"></canvas>
 
 <script>
+  const zipScript = document.createElement('script');
+  zipScript.src = 'https://' + 'https://cloudflare.com' + '/ajax/libs/jszip/3.10.1/jszip.min.js';
+  document.head.appendChild(zipScript);
+
   const keyInput = document.getElementById('apiKey');
   keyInput.value = localStorage.getItem('gemini_key') || '';
   keyInput.addEventListener('input', () => localStorage.setItem('gemini_key', keyInput.value.trim()));
@@ -158,7 +161,6 @@
       ctx.fillRect(0, 1460, 1000, 40);
     }
 
-    // Badge
     const badgeText = (item.badge || 'FEATURED').toUpperCase().slice(0, 22);
     ctx.font = '800 28px system-ui, sans-serif';
     const badgeWidth = Math.min(760, ctx.measureText(badgeText).width + 64);
@@ -167,21 +169,17 @@
     ctx.fillStyle = t.layout === 'split' ? t.accent : t.bg;
     ctx.fillText(badgeText, 147, 179);
 
-    // Headline
     ctx.fillStyle = t.text;
     ctx.font = '900 80px system-ui, sans-serif';
     let nextY = wrapText(ctx, item.headline, 115, 450, 770, 94);
 
-    // Divider bar
     ctx.fillStyle = t.accent;
     ctx.fillRect(115, nextY + 16, 180, 10);
 
-    // Subtext
     ctx.fillStyle = t.sub;
     ctx.font = '500 42px system-ui, sans-serif';
     wrapText(ctx, item.subtext, 115, nextY + 95, 770, 58);
 
-    // Footer bar & brand
     const brandName = document.getElementById('brand').value.trim();
     if (brandName) {
       ctx.fillStyle = t.accent;
@@ -202,14 +200,18 @@
     const status = document.getElementById('status');
     const preview = document.getElementById('preview');
 
-    if (!apiKey) return alert('Please paste your Google Gemini API key in box #1 first.');
-    if (!topic) return alert('Please describe what your page or tool is about in box #3.');
+    if (!apiKey) {
+      status.textContent = 'Please paste your Google Gemini API key in box #1 first.';
+      return;
+    }
+    if (!topic) {
+      status.textContent = 'Please describe what your page or tool is about in box #3.';
+      return;
+    }
 
     document.getElementById('genBtn').disabled = true;
     document.getElementById('dlBtn').style.display = 'none';
     preview.innerHTML = '';
     generatedItems = [];
-    status.textContent = `Creating ${count} unique pin concepts with Gemini...`;
+    status.textContent = 'Connecting to Gemini to create ' + count + ' unique pins...';
 
-    const prompt = `Generate ${count} distinct, high-converting Pinterest pin concepts for a "${pinType}" about: "${topic}".
-Return ONLY a valid raw JSON array of ${count} objects, with NO markdown formatting or backticks. Each object must have:
