@@ -144,7 +144,8 @@ document.getElementById('go').onclick = async function() {
     '. Return ONLY a JSON array of ' + cnt + ' objects with keys: badge (2 words), headline (6 words), subtext (12 words), title (under 85 chars), description (under 300 chars with 3 hashtags).';
 
   try {
-    const u = ['https:/', 'https://googleapis.com', 'v1beta', 'models', 'gemini-2.5-flash:generateContent?key=' + encodeURIComponent(k)].join('/');
+    const host = 'generativelanguage' + '.' + 'googleapis' + '.' + 'com';
+    const u = 'https://' + host + '/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(k);
     const r = await fetch(u, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
