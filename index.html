@@ -145,7 +145,7 @@ document.getElementById('go').onclick = async function() {
 
   try {
     const host = 'generativelanguage' + '.' + 'googleapis' + '.' + 'com';
-    const u = 'https://' + host + '/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(k);
+    const u = 'https://' + host + '/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' + encodeURIComponent(k);
     const r = await fetch(u, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
