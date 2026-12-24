@@ -46,6 +46,7 @@ input[type=color]{width:46px;height:39px;border:1px solid var(--line);border-rad
 .btn.danger{background:#fff0ef;color:#b42318}
 .btn.green{background:#d9f6eb;color:#087c5b}
 .btn:disabled{opacity:.55;cursor:wait;transform:none}
+.row-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:15px}
 .uploadbox{border:1.5px dashed #b9c7dc;background:#f7f9fc;border-radius:15px;padding:16px;text-align:center;transition:.15s}
 .uploadbox:focus-within,.uploadbox:hover{border-color:#6485ff;background:#f4f7ff}
 .uploadicon{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:#e8eeff;color:#315cf4;margin:0 auto 7px;font-size:19px;font-weight:900}
@@ -100,11 +101,12 @@ input[type=color]{width:46px;height:39px;border:1px solid var(--line);border-rad
         <div class="field full"><label for="details">Useful facts, example, or offer</label><textarea id="details" placeholder="Add a real sample question, key benefit, feature, or fact. The generator won't invent claims if you leave this blank."></textarea></div>
         <div class="field"><label for="count">Number of Pins</label><select id="count"><option value="3">3 Pins · Test</option><option value="10">10 Pins</option><option value="25">25 Pins</option><option value="50">50 Pins</option></select></div>
         <div class="field"><label for="style">Design mix</label><select id="style"><option value="mix">Mix 4 layouts</option><option value="photo">Photo-led cover</option><option value="editorial">Editorial card</option><option value="quiz">Quiz spotlight</option><option value="split">Split image + text</option></select></div>
+        <div class="field"><label for="visualType">Uploaded image type</label><select id="visualType"><option value="photo">Photo (fill image frames)</option><option value="screenshot">Screenshot / diagram (keep full image)</option></select></div>
         <div class="field"><label>Brand colors</label><div class="colorrow"><div class="colorbox"><input id="baseColor" type="color" value="#183153"><span>Base</span></div><div class="colorbox"><input id="accentColor" type="color" value="#f3c969"><span>Accent</span></div></div></div>
         <div class="field"><label for="font">Headline font</label><select id="font"><option value="Manrope">Manrope · modern</option><option value="DM Sans">DM Sans · clean</option><option value="DM Serif Display">DM Serif · editorial</option></select></div>
         <div class="field full">
           <label for="images">Pin images <span class="hint">your photos, diagrams, or quiz screenshots</span></label>
-          <div class="uploadbox"><div class="uploadicon">↑</div><strong>Choose images from your device</strong><small>On a phone, choose Photos/Gallery or Files. Add multiple images for more visual variety.</small><input id="images" type="file" accept="image/*" multiple></div>
+          <div class="uploadbox"><div class="uploadicon">↑</div><strong>Choose images from your device</strong><small>On a phone, choose Photos/Gallery or Files. For screenshots, crop to one useful section before upload for readable results.</small><input id="images" type="file" accept="image/*" multiple></div>
           <div class="thumbstrip" id="thumbs"></div>
         </div>
         <div class="field"><label for="logo">Optional brand logo <span class="hint">PNG works best</span></label><input id="logo" type="file" accept="image/png,image/jpeg,image/webp"></div>
@@ -138,7 +140,7 @@ input[type=color]{width:46px;height:39px;border:1px solid var(--line);border-rad
 const $ = id => document.getElementById(id);
 const MODEL = 'gemini-3.5-flash-lite';
 const PROFILE_KEY = 'pinStudioProfilesV1';
-const fields = ['brand','siteUrl','audience','destination','board','tone','topic','details','baseColor','accentColor','font'];
+const fields = ['brand','siteUrl','audience','destination','board','tone','topic','details','baseColor','accentColor','font','visualType'];
 const statusEl = $('status');
 let results = [];
 let activeProfileId = '';
@@ -201,6 +203,13 @@ function cover(ctx,img,x,y,w,h,variant=0) {
   if(sr>tr){sw=ih*tr;sx=(iw-sw)*focus;}else{sh=iw/tr;sy=(ih-sh)*focus;}
   ctx.drawImage(img,sx,sy,sw,sh,x,y,w,h);
 }
+function placeVisual(ctx,img,x,y,w,h,mode='photo',variant=0,bg='#f3f5f8') {
+  if(!img)return;
+  if(mode!=='screenshot'){cover(ctx,img,x,y,w,h,variant);return;}
+  ctx.fillStyle=bg;ctx.fillRect(x,y,w,h);
+  const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height,scale=Math.min(w/iw,h/ih),dw=iw*scale,dh=ih*scale;
+  ctx.drawImage(img,x+(w-dw)/2,y+(h-dh)/2,dw,dh);
+}
 function wrapText(ctx,text,x,y,maxWidth,lineHeight,maxLines=4) {
   const words=String(text||'').split(/\s+/).filter(Boolean),lines=[];let line='';
   for(const word of words){const test=line?line+' '+word:word;if(ctx.measureText(test).width>maxWidth&&line){lines.push(line);line=word;}else line=test;}
@@ -216,27 +225,34 @@ function drawLogoBrand(ctx,brand,logo,x,y,color,family){
 }
 function drawPin(item,idx) {
   const c=$('canvas'),ctx=c.getContext('2d'),base=$('baseColor').value||'#183153',accent=$('accentColor').value||'#f3c969',brand=$('brand').value.trim()||'Your brand',font=$('font').value||'Manrope';
-  const source=pinImages.length?pinImages[idx%pinImages.length].img:null,choice=$('style').value,style=choice==='mix'?['photo','editorial','quiz','split'][idx%4]:choice;
+  const source=pinImages.length?pinImages[idx%pinImages.length].img:null,choice=$('style').value,style=choice==='mix'?['photo','editorial','quiz','split'][idx%4]:choice,visualType=$('visualType').value||'photo';
   ctx.clearRect(0,0,1000,1500);ctx.fillStyle='#f4f1e9';ctx.fillRect(0,0,1000,1500);
-  if(style==='photo'){
+  if(style==='photo' && visualType==='screenshot'){
+    ctx.fillStyle=base;ctx.fillRect(0,0,1000,1500);ctx.fillStyle=accent;ctx.beginPath();ctx.arc(930,35,260,0,Math.PI*2);ctx.fill();
+    drawLogoBrand(ctx,brand,logoImage,72,72,'#fff',font);drawPill(ctx,item.badge,72,150,accent,base,font);
+    setFont(ctx,'800',68,font);ctx.fillStyle='#fff';let y=wrapText(ctx,item.headline,72,225,850,75,2);
+    setFont(ctx,'500',30,font);ctx.fillStyle='rgba(255,255,255,.84)';y=wrapText(ctx,item.subtext,74,y+8,830,41,2);
+    const iy=Math.min(y+26,600);roundRect(ctx,72,iy,856,670,30,'#fff');if(source){ctx.save();ctx.beginPath();ctx.roundRect(88,iy+16,824,638,20);ctx.clip();placeVisual(ctx,source,88,iy+16,824,638,'screenshot',idx,'#eef1f5');ctx.restore();}else{ctx.fillStyle='#e9eef5';roundRect(ctx,88,iy+16,824,638,20,'#e9eef5');}
+    roundRect(ctx,72,1345,440,72,18,accent);setFont(ctx,'900',23,font);ctx.fillStyle=base;ctx.fillText((item.cta||'Explore the guide').toUpperCase().slice(0,28),100,1368);drawLogoBrand(ctx,brand,logoImage,650,1375,'#fff',font);
+  } else if(style==='photo'){
     if(source)cover(ctx,source,0,0,1000,1500,idx);else{const g=ctx.createLinearGradient(0,0,1000,1500);g.addColorStop(0,base);g.addColorStop(1,'#101d32');ctx.fillStyle=g;ctx.fillRect(0,0,1000,1500);}
     const shade=ctx.createLinearGradient(0,480,0,1500);shade.addColorStop(0,'rgba(9,20,38,0)');shade.addColorStop(.34,'rgba(9,20,38,.57)');shade.addColorStop(1,'rgba(9,20,38,.93)');ctx.fillStyle=shade;ctx.fillRect(0,0,1000,1500);ctx.fillStyle=accent;ctx.fillRect(70,80,11,1340);
     drawPill(ctx,item.badge,105,930,accent,base,font);setFont(ctx,'800',78,font);ctx.fillStyle='#fff';let y=wrapText(ctx,item.headline,105,1010,790,88,3);
     setFont(ctx,'500',34,font);ctx.fillStyle='rgba(255,255,255,.88)';y=wrapText(ctx,item.subtext,105,y+15,760,47,3);roundRect(ctx,105,Math.min(y+28,1310),360,76,18,accent);setFont(ctx,'900',25,font);ctx.fillStyle=base;ctx.fillText((item.cta||'Explore the guide').toUpperCase().slice(0,29),132,1335);drawLogoBrand(ctx,brand,logoImage,625,1375,'#fff',font);
   } else if(style==='split'){
     ctx.fillStyle='#f7f4ed';ctx.fillRect(0,0,1000,1500);ctx.fillStyle=base;ctx.fillRect(0,0,1000,790);
-    if(source){roundRect(ctx,48,48,904,694,30,'#fff');ctx.save();ctx.beginPath();ctx.roundRect(58,58,884,674,24);ctx.clip();cover(ctx,source,58,58,884,674,idx);ctx.restore();}else{ctx.fillStyle=accent;roundRect(ctx,58,58,884,674,26,accent);}
+    if(source){roundRect(ctx,48,48,904,694,30,'#fff');ctx.save();ctx.beginPath();ctx.roundRect(58,58,884,674,24);ctx.clip();placeVisual(ctx,source,58,58,884,674,visualType,idx,'#f0f2f5');ctx.restore();}else{ctx.fillStyle=accent;roundRect(ctx,58,58,884,674,26,accent);}
     drawPill(ctx,item.badge,70,825,base,'#fff',font);setFont(ctx,'800',74,font);ctx.fillStyle='#192840';let y=wrapText(ctx,item.headline,70,900,850,82,3);setFont(ctx,'500',33,font);ctx.fillStyle='#516078';y=wrapText(ctx,item.subtext,72,y+13,820,45,3);
     roundRect(ctx,70,Math.min(y+24,1318),330,72,18,accent);setFont(ctx,'900',24,font);ctx.fillStyle=base;ctx.fillText((item.cta||'Try it free').toUpperCase().slice(0,27),95,1342);drawLogoBrand(ctx,brand,logoImage,635,1375,base,font);
   } else if(style==='editorial'){
     ctx.fillStyle='#f5efe2';ctx.fillRect(0,0,1000,1500);roundRect(ctx,42,42,916,1416,36,'#fffdf8');ctx.fillStyle=accent;ctx.fillRect(82,82,836,12);drawLogoBrand(ctx,brand,logoImage,86,125,base,font);drawPill(ctx,item.badge,86,225,base,'#fff',font);
     setFont(ctx,'800',78,font);ctx.fillStyle='#182a44';let y=wrapText(ctx,item.headline,86,300,820,86,3);setFont(ctx,'500',34,font);ctx.fillStyle='#5c6879';y=wrapText(ctx,item.subtext,88,y+18,795,47,3);
-    const iy=Math.min(y+28,850);roundRect(ctx,84,iy,832,520,28,'#f3f6fa');if(source){ctx.save();ctx.beginPath();ctx.roundRect(94,iy+10,812,500,20);ctx.clip();cover(ctx,source,94,iy+10,812,500,idx+1);ctx.restore();}else{ctx.fillStyle=base;roundRect(ctx,94,iy+10,812,500,20,base);}
+    const iy=Math.min(y+28,850);roundRect(ctx,84,iy,832,520,28,'#f3f6fa');if(source){ctx.save();ctx.beginPath();ctx.roundRect(94,iy+10,812,500,20);ctx.clip();placeVisual(ctx,source,94,iy+10,812,500,visualType,idx+1,'#f3f5f8');ctx.restore();}else{ctx.fillStyle=base;roundRect(ctx,94,iy+10,812,500,20,base);}
     roundRect(ctx,86,1390,330,58,16,accent);setFont(ctx,'900',22,font);ctx.fillStyle=base;ctx.fillText((item.cta||'Read the guide').toUpperCase().slice(0,27),108,1407);
   } else {
     ctx.fillStyle=base;ctx.fillRect(0,0,1000,1500);ctx.fillStyle=accent;ctx.beginPath();ctx.arc(920,75,300,0,Math.PI*2);ctx.fill();drawLogoBrand(ctx,brand,logoImage,72,72,'#fff',font);drawPill(ctx,item.badge,72,160,accent,base,font);
     setFont(ctx,'800',75,font);ctx.fillStyle='#fff';let y=wrapText(ctx,item.headline,72,235,840,82,3);setFont(ctx,'500',31,font);ctx.fillStyle='rgba(255,255,255,.84)';y=wrapText(ctx,item.subtext,74,y+11,825,43,3);
-    const iy=Math.min(y+35,820);roundRect(ctx,52,iy,896,570,34,'#fff');if(source){ctx.save();ctx.beginPath();ctx.roundRect(66,iy+14,868,542,24);ctx.clip();cover(ctx,source,66,iy+14,868,542,idx+2);ctx.restore();}else{ctx.fillStyle='#e9eef5';roundRect(ctx,66,iy+14,868,542,24,'#e9eef5');}
+    const iy=Math.min(y+35,820);roundRect(ctx,52,iy,896,570,34,'#fff');if(source){ctx.save();ctx.beginPath();ctx.roundRect(66,iy+14,868,542,24);ctx.clip();placeVisual(ctx,source,66,iy+14,868,542,visualType,idx+2,'#eef1f5');ctx.restore();}else{ctx.fillStyle='#e9eef5';roundRect(ctx,66,iy+14,868,542,24,'#e9eef5');}
     roundRect(ctx,72,1345,470,82,20,accent);setFont(ctx,'900',25,font);ctx.fillStyle=base;ctx.fillText((item.cta||'Take the free quiz').toUpperCase().slice(0,30),103,1373);setFont(ctx,'700',23,font);ctx.fillStyle='rgba(255,255,255,.8)';ctx.fillText('OPEN THE FULL GUIDE',650,1374);
   }
   return c.toDataURL('image/jpeg',.93);
